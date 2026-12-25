@@ -4,7 +4,7 @@ self.addEventListener('push',event=>{
   const data=event.data?.json()
   if(!data?.nonce)return
   event.waitUntil(self.registration.showNotification('Рядом',{
-    body:'Новое сообщение',icon:'/icon-192.png',tag:data.nonce,data:{sender:data.sender,recipient:data.recipient}
+    body:data.test?'Пробное уведомление от «Рядом»':'Новое сообщение',icon:'/icon-192.png',tag:data.nonce,data:{sender:data.sender,recipient:data.recipient}
   }))
 })
 self.addEventListener('notificationclick',event=>{
