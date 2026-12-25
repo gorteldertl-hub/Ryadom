@@ -1,5 +1,6 @@
 // Fixed deployment origin. Never accept a relay address from the page URL.
-const relay=''
+const relay='https://ryadom-push.gorteldertl.workers.dev'
+let applicationServerKey
 const $=s=>document.querySelector(s)
 const toggle=$('#notifyToggle'),test=$('#notifyTest'),label=$('#notifyState')
 const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
@@ -31,13 +32,17 @@ async function post(route,body){
 export function notifyRecipient(to,nonce){
   if(relay&&account)post('/send',{to,nonce}).catch(()=>{})
 }
+async function prepareKey(){
+  const response=await fetch(relay+'/key',{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(7000)})
+  if(!response.ok)throw Error()
+  const {key}=await response.json()
+  if(!/^[a-zA-Z0-9_-]{87}$/.test(key))throw Error()
+  applicationServerKey=Uint8Array.from(atob(key.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
+}
 async function bind(){
-  if(!relay||!reg.pushManager)return
-  const keyResponse=await fetch(relay+'/key',{redirect:'error',signal:AbortSignal.timeout(7000)})
-  if(!keyResponse.ok)throw Error()
-  const {key}=await keyResponse.json()
-  const prev=await reg.pushManager.getSubscription()
-  const sub=prev||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
+  if(!reg.pushManager)return
+  if(!applicationServerKey)await prepareKey()
+  const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey})
   await post('/subscribe',sub.toJSON())
   remote=true
 }
@@ -73,7 +78,10 @@ export async function initNotifications(id,getToken,open){
     reg=await swReady
     enabled=Notification.permission==='granted'&&localStorage.getItem(pref())==='yes'
     if(enabled)await bind().catch(()=>{})
-    else if(await reg.pushManager?.getSubscription())await detach()
+    else {
+      if(await reg.pushManager?.getSubscription())await detach()
+      if(reg.pushManager)prepareKey().catch(()=>{})
+    }
     render()
   }catch{label.textContent='Не удалось подключить уведомления. Обнови страницу.'}
 }
@@ -81,10 +89,16 @@ toggle.onclick=async()=>{
   toggle.disabled=true
   try{
     if(enabled)await stopNotifications()
-    else if(await Notification.requestPermission()==='granted'){
+    else {
+      // Subscribe directly from the user gesture on iOS.
+      if(applicationServerKey&&reg.pushManager)await bind().catch(()=>{})
+      if(!remote&&Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){
+        render()
+        return
+      }
       enabled=true
       localStorage.setItem(pref(),'yes')
-      await bind().catch(()=>{})
+      if(!remote)await bind().catch(()=>{})
     }
     render()
   }catch{render();label.textContent='Проверь разрешение на уведомления в браузере.'}
