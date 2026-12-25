@@ -2,6 +2,7 @@ import {initProfile,avatar} from './appearance.js'
 import {startGames,leave} from "./games.js"
 import {api} from './api.js'
 import './viewport.js'
+import {closeEmoji} from './emoji.js'
 import {initNotifications,stopNotifications,incoming} from './notifications.js'
 import {showPresence} from './presence.js'
 const $=selector=>document.querySelector(selector)
@@ -62,6 +63,7 @@ function start(user){
   refresh()
 }
 function select(person){
+  closeEmoji()
   if(peer) drafts.set(peer.id,input.value)
   peer=person
   dialog=peer?{id:peer.id,after:0,seen:0,loading:false,read:0,unread:0,rows:new Map()}:null
@@ -226,7 +228,7 @@ input.onkeydown=e=>{
     $('#composer').requestSubmit()
   }
 }
-$('#composer button').onpointerdown=e=>{
+$('#composer button[type=submit]').onpointerdown=e=>{
   if(document.activeElement===input)e.preventDefault()
 }
 $('#composer').onsubmit=e=>{

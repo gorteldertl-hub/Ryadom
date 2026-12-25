@@ -54,7 +54,17 @@
     <article hidden id="chat">
       <header class="row"><button id="back" class="link" aria-label="Назад">←</button><b id="peerAvatar" aria-hidden="true"></b><div class="identity"><strong id="name"></strong><small id="lastSeen" class="presence"></small></div></header>
       <div id="history" role="log"></div>
-      <form id="composer"><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение" required></textarea><button aria-label="Отправить">↑</button></form>
+      <form id="composer">
+        <button id="emojiToggle" type="button" aria-label="Эмодзи" aria-controls="emojiPanel" aria-expanded="false">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M8 14a4.6 4.6 0 0 0 8 0M9 9h.1M15 9h.1" /></svg>
+        </button>
+        <textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение" required></textarea><button type="submit" aria-label="Отправить">↑</button>
+        <div hidden id="emojiPanel" role="group" aria-label="Выбор эмодзи">
+          <div id="emojiGroups"></div>
+          <div id="emojiGrid"></div>
+          <small id="emojiHint" role="status"></small>
+        </div>
+      </form>
     </article>
   </section>
 </div>
