@@ -85,6 +85,28 @@
       <button id="editColors">Настроить цвета</button>
     </div>
     <small id="themeStatus" role="status">Выбор сохраняется на этом устройстве.</small>
+    <div id="wallpaper" role="group" aria-labelledby="wallTitle">
+      <h2 id="wallTitle">Фон переписки</h2>
+      <small>Для всех твоих чатов в этом браузере. Собеседники фото не увидят.</small>
+      <div id="wallPreview" aria-hidden="true">
+        <div class="bubble">Пойдём гулять?</div>
+        <div class="bubble own">Да, через час!</div>
+      </div>
+      <input hidden id="wallFile" type="file" accept="image/*">
+      <div class="wallRow">
+        <button id="wallPick" disabled>Выбрать фото</button>
+        <button class="link" id="wallRemove" hidden>Убрать фото</button>
+      </div>
+      <div id="wallControls" hidden>
+        <label for="wallDim">Затемнение <output id="wallPercent" for="wallDim"></output></label>
+        <input id="wallDim" type="range" min="0" max="100" step="1" value="35">
+      </div>
+      <div class="wallRow" id="wallActions" hidden>
+        <button id="wallSave">Сохранить</button>
+        <button class="link" id="wallCancel">Отмена</button>
+      </div>
+      <small id="wallState" role="status"></small>
+    </div>
   </div>
   <div hidden id="notifyPanel">
     <h2>Уведомления</h2>

@@ -220,3 +220,20 @@ input::placeholder,textarea::placeholder{color:var(--placeholder);opacity:1}
 .statusSample .sampleContact small{color:var(--offline)}
 .interfaceSample .sampleInput,.statusSample .sampleInput{display:none}
 .interfaceSample .sampleHead{background:var(--canvas)}
+#wallpaper{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+#wallpaper small{display:block;margin-top:6px}
+#wallPreview{background-color:var(--chat);padding:24px 12px;border-radius:14px;margin:14px 0;font-size:14px}
+#wallPreview .bubble{padding:9px 13px}
+#history.hasPhoto,#wallPreview.hasPhoto{
+  background-image:linear-gradient(var(--shade),var(--shade)),var(--photo);
+  background-size:cover;background-position:center;background-repeat:no-repeat
+}
+#history.hasPhoto .date{width:fit-content;background:var(--panel);padding:3px 10px;border-radius:14px}
+.wallRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wallRow button{flex:auto;padding:11px 8px}
+#wallControls{margin-top:16px}
+#wallControls label{display:flex;justify-content:space-between;color:var(--ink);font-weight:600}
+#wallPercent{font-variant-numeric:tabular-nums;color:var(--accent)}
+#wallDim{accent-color:var(--accent);height:36px;margin:0;padding:0;cursor:pointer}
+#wallActions{margin-top:10px}
+#wallState:empty{display:none}

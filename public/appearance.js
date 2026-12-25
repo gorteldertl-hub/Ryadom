@@ -1,3 +1,4 @@
+import {initWallpaper} from './wallpaper.js'
 import {post} from './notifications.js'
 const $=id=>document.getElementById(id)
 const cache=new Map(), queue=new Set(), pending=new Set()
@@ -67,6 +68,7 @@ async function crop(file){
 }
 
 export function initProfile(user){
+  initWallpaper(user.id)
   const photo=$('myAvatar'),pick=$('pickPhoto'),remove=$('removePhoto'),file=$('photoFile')
   const save=$('savePhoto'),cancel=$('cancelPhoto'),status=$('photoStatus')
   $('myLogin').textContent='@'+user.login
