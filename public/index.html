@@ -3,6 +3,23 @@
 <meta name="application-name" content="Рядом">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
+<script>
+  const systemDark=matchMedia('(prefers-color-scheme: dark)')
+  let preference='system'
+  try{preference=localStorage.getItem('ryadom-theme')||'system'}catch{}
+  function applyTheme(){
+    const root=document.documentElement
+    root.dataset.preference=preference
+    root.dataset.theme=preference==='system'?(systemDark.matches?'dark':'light'):preference
+  }
+  systemDark.addEventListener('change',applyTheme)
+  applyTheme()
+  window.chooseTheme=value=>{
+    preference=value
+    applyTheme()
+    try{localStorage.setItem('ryadom-theme',value)}catch{}
+  }
+</script>
 <title>Рядом · Сообщения</title><link rel="stylesheet" href="/ui.css">
 <body>
 <form id="auth" hidden>
@@ -51,7 +68,7 @@
   <section>
     <div id="empty"><b>✉</b><h2>Начните переписку</h2>Найдите собеседника по логину</div>
     <article hidden id="chat">
-      <header class="row"><button id="back" class="link" aria-label="Назад">←</button><div class="identity"><strong id="name"></strong><small id="lastSeen" class="presence"></small></div></header>
+      <header class="row"><button id="back" class="link" aria-label="Назад">←</button><b id="peerAvatar" aria-hidden="true"></b><div class="identity"><strong id="name"></strong><small id="lastSeen" class="presence"></small></div></header>
       <div id="history" role="log"></div>
       <form id="composer"><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение" required></textarea><button aria-label="Отправить">↑</button></form>
     </article>
@@ -59,6 +76,28 @@
 </div>
 <div hidden id="pageTitle">
   <h1 id="pageHeading"></h1>
+  <div hidden id="profilePanel" class="card">
+    <b id="myAvatar" aria-hidden="true"></b>
+    <h2 id="myLogin"></h2>
+    <p>Фото видно другим пользователям «Рядом».</p>
+    <input type="file" id="photoFile" accept="image/*" hidden>
+    <button id="pickPhoto">Добавить фото</button>
+    <button id="removePhoto" class="link" hidden>Удалить фото</button>
+    <div id="confirmPhoto" hidden>
+      <button id="savePhoto">Сохранить</button>
+      <button id="cancelPhoto" class="link">Отмена</button>
+    </div>
+    <small id="photoStatus" role="status"></small>
+  </div>
+  <div hidden id="themePanel" class="card" role="group" aria-labelledby="themeTitle">
+    <h2 id="themeTitle">Тема сайта</h2>
+    <div id="themes">
+      <button data-mode="light"><i></i>Светлая</button>
+      <button data-mode="dark"><i></i>Тёмная</button>
+      <button data-mode="system"><i></i>Системная</button>
+    </div>
+    <small>Выбор сохраняется на этом устройстве.</small>
+  </div>
   <div hidden id="notifyPanel">
     <h2>Уведомления</h2>
     <p id="notifyState" role="status"></p>
@@ -71,7 +110,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a9 8.5 0 0 1-9 8.5 10 10 0 0 1-4-.88L3 21l1.52-4.76A8.1 8.1 0 0 1 3 11.5a9 8.5 0 0 1 18 0Z"/><path d="M8.5 10h7m-7 4h4"/></svg>
     Чаты
   </button>
-  <button type="button">
+  <button type="button" id="profileNav">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.25"/><path d="M4 21a8 6.5 0 0 1 16 0"/></svg>
     Профиль
   </button>

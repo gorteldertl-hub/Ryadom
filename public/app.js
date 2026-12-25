@@ -1,3 +1,4 @@
+import {initProfile,avatar} from './appearance.js'
 import {startGames,leave} from "./games.js"
 import {api} from './api.js'
 import './viewport.js'
@@ -57,6 +58,7 @@ function start(user){
       select({id,login})
     }catch(e){warn(e)}
   })
+  initProfile(user)
   refresh()
 }
 function select(person){
@@ -68,6 +70,7 @@ function select(person){
   $('#chat').hidden=!peer
   $('#empty').hidden=!!peer
   $('#name').textContent=peer?'@'+peer.login:''
+  if(peer)avatar($('#peerAvatar'),peer)
   showPresence($('#lastSeen'),peer)
   box.replaceChildren()
   if(dialog) for(const m of outbox.values())if(m.recipient===dialog.id)put(dialog,m)
@@ -83,7 +86,8 @@ for(const button of navigation)button.onclick=()=>{
   workspace.hidden=!chats
   pageTitle.hidden=chats
   $('#pageHeading').textContent=chats?'':button.textContent.trim()
-  $('#notifyPanel').hidden=button.id!=='settingsNav'
+  $('#profilePanel').hidden=button.id!=='profileNav'
+  $('#themePanel').hidden=$('#notifyPanel').hidden=button.id!=='settingsNav'
   if(chats)$('#messagesTab').click()
 }
 $('#back').onclick=()=>select(null)
@@ -102,7 +106,7 @@ function renderList(users,query){
     showPresence(status,u)
     if(u.id===peer?.id)showPresence($('#lastSeen'),u)
     info.append(el('strong',u.login),status,el('small',u.body||'Начать диалог'))
-    item.append(el('b',u.login[0].toUpperCase()),info)
+    item.append(avatar(el('b',''),u),info)
     if(u.unread) item.append(el('span',u.unread))
     item.onclick=()=>select(u)
     list.append(item)

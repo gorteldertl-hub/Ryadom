@@ -23,10 +23,10 @@ function render(){
     label.textContent=remote?'Уведомления включены на этом устройстве, в том числе при закрытой вкладке.':'Уведомления включены, пока сайт открыт и браузер поддерживает соединение. Фоновая доставка не подключена.'
   }else label.textContent='Получай уведомления о новых сообщениях на этом устройстве. Текст переписки останется скрытым.'
 }
-async function post(route,body){
+export async function post(route,body){
   const res=await fetch(relay+route,{method:'POST',redirect:'error',credentials:'omit',
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+await token()},
-    body:JSON.stringify(body),keepalive:true,signal:AbortSignal.timeout(9000)})
+    body:JSON.stringify(body),keepalive:!route.startsWith('/avatar'),signal:AbortSignal.timeout(9000)})
   if(!res.ok)throw Error('Сервер уведомлений вернул ошибку '+res.status)
   return res.json()
 }
