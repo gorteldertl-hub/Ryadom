@@ -1,0 +1,7 @@
+.firebase/
+firebase-debug*.log
+node_modules/
+.env*
+*service-account*.json
+*adminsdk*.json
+gha-creds-*.json

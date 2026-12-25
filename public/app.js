@@ -1,0 +1,213 @@
+import {startGames,leave} from "./games.js"
+import {api} from './api.js'
+import './viewport.js'
+import {showPresence} from './presence.js'
+const $=selector=>document.querySelector(selector)
+function el(tag,text,cls=''){
+  const node=document.createElement(tag)
+  node.textContent=text
+  node.className=cls
+  return node
+}
+let me, peer, registering=false, revision=0, timer, unsubscribe
+const input=$('textarea'), drafts=new Map()
+function warn(error){
+  if(error.status===401 && me) return location.reload()
+  $('#error').hidden=false
+  $('#error').textContent=error instanceof TypeError?'Нет связи с сервером':error.message
+  clearTimeout(timer)
+  timer=setTimeout(()=>$('#error').hidden=true,4500)
+}
+$('#toggle').onclick=()=>{
+  registering=!registering
+  $('#heading').textContent=registering?'Регистрация':'Вход'
+  $('#submit').textContent=registering?'Зарегистрироваться':'Войти'
+  $('#toggle').textContent=registering?'Уже есть аккаунт':'Создать аккаунт'
+  $('[name=password]').autocomplete=registering?'new-password':'current-password'
+}
+$('#auth').onsubmit=async e=>{
+  e.preventDefault()
+  $('#submit').disabled=true
+  try{
+    const credentials=Object.fromEntries(new FormData(e.target))
+    start(await (registering?api.register:api.login)(credentials))
+    e.target.reset()
+  }catch(err){warn(err)}finally{$('#submit').disabled=false}
+}
+$('#exit').onclick=async()=>{
+  try{await leave();await api.logout();unsubscribe();location.reload()}catch(err){warn(err)}
+}
+function start(user){
+  me=user
+  startGames(user,warn,refresh)
+  $('#auth').hidden=$('#error').hidden=true
+  $('#shell').hidden=false
+  $('#account').textContent='@'+me.login
+  unsubscribe=api.subscribe(()=>refresh(true))
+  refresh()
+}
+function select(person){
+  if(peer) drafts.set(peer.id,input.value)
+  peer=person
+  dialog=peer?{id:peer.id,after:0,seen:0,loading:false,read:0,unread:0,rows:new Map()}:null
+  input.value=drafts.get(peer?.id)||''
+  $('#shell').classList.toggle('open',!!peer)
+  $('#chat').hidden=!peer
+  $('#empty').hidden=!!peer
+  $('#name').textContent=peer?'@'+peer.login:''
+  showPresence($('#lastSeen'),peer)
+  box.replaceChildren()
+  if(dialog) for(const m of outbox.values())if(m.recipient===dialog.id)put(dialog,m)
+  $('#search').value=''
+  refresh()
+}
+$('#back').onclick=()=>select(null)
+$('#search').oninput=()=>refresh(true)
+function renderList(users,query){
+  const list=$('#list')
+  list.replaceChildren()
+  if(!users.length) list.append(el('p',query?'Никого не нашли':'Пока нет чатов. Введите логин друга в поиске.'))
+  for(const u of users){
+    const item=el('button','',u.id===peer?.id?'person active':'person')
+    const info=el('div','')
+    const status=el('small','','presence')
+    showPresence(status,u)
+    if(u.id===peer?.id)showPresence($('#lastSeen'),u)
+    info.append(el('strong',u.login),status,el('small',u.body||'Начать диалог'))
+    item.append(el('b',u.login[0].toUpperCase()),info)
+    if(u.unread) item.append(el('span',u.unread))
+    item.onclick=()=>select(u)
+    list.append(item)
+  }
+}
+const box=$('#history'),outbox=new Map(),chains=new Map()
+let dialog,lastList=0,listBusy=false
+const timeFormat=new Intl.DateTimeFormat('ru',{hour:'2-digit',minute:'2-digit'})
+function label(row){
+  const m=row.message
+  const mark=m.sender!==me.id?'':m.failed?' · Не отправлено':!m.id?' · Отправляется…':m.seen?'  ✓✓':'  ✓'
+  row.note.textContent=timeFormat.format(m.sent)+mark
+  row.retry.hidden=!m.failed
+}
+function put(d,m){
+  const key=m.sender+':'+m.nonce
+  let row=d.rows.get(key)
+  if(row?.message.id && !m.id)return
+  if(!row){
+    const node=el('div',m.body,m.sender===me.id?'bubble own':'bubble')
+    const note=el('small',''),retry=el('button','Повторить','retry')
+    node.append(note,retry)
+    row={node,note,retry,message:m}
+    retry.onclick=()=>queue(row.message)
+    d.rows.set(key,row)
+  }
+  row.message=m
+  if(m.id && m.sender===me.id)outbox.delete(m.nonce)
+  if(m.id && m.sender===me.id && m.id<=d.seen)m.seen=1
+  label(row)
+}
+function draw(d,force=false){
+  if(d!==dialog)return
+  const follow=force||box.scrollHeight-box.scrollTop-box.clientHeight<70
+  const rows=[...d.rows.values()].sort((a,b)=>(a.message.id||Infinity)-(b.message.id||Infinity))
+  const nodes=[]
+  let day=''
+  for(const row of rows){
+    if(row.sent!==row.message.sent){
+      row.sent=row.message.sent
+      row.day=new Date(row.sent).toLocaleDateString('ru')
+    }
+    if(row.day!==day)nodes.push(el('small',day=row.day,'date'))
+    nodes.push(row.node)
+  }
+  if(!rows.length)nodes.push(el('p','Напишите первое сообщение'))
+  box.replaceChildren(...nodes)
+  if(follow)box.scrollTop=box.scrollHeight
+}
+async function loadDialog(d){
+  if(d.loading)return
+  d.loading=true
+  try{
+    const {rows,seen}=await api.messages(d.id,d)
+    if(d!==dialog)return
+    if(seen>d.seen){
+      d.seen=seen
+      for(const row of d.rows.values()){
+        const m=row.message
+        if(m.sender===me.id && m.id<=seen && !m.seen){m.seen=1;label(row)}
+      }
+    }
+    for(const m of rows){
+      d.after=m.id
+      if(m.recipient===me.id&&!m.seen)d.unread=m.id
+      put(d,m)
+    }
+    if(rows.length||!box.childElementCount)draw(d)
+    if(d.unread>d.read&&!document.hidden&&$('#games').hidden){
+      const through=d.unread
+      if(!d.marking){
+        d.marking=true
+        api.read(d.id,through).then(()=>{d.read=through;lastList=0}).catch(warn).finally(()=>d.marking=false)
+      }
+    }
+  }catch(e){if(d===dialog)warn(e)}finally{d.loading=false}
+}
+function refresh(force=true){
+  if(!me||!$('#games').hidden)return
+  if(dialog)loadDialog(dialog)
+  if(!force&&(listBusy||Date.now()-lastList<(dialog?4000:1500)))return
+  const stamp=++revision,query=$('#search').value.trim().replace(/^@/,'')
+  listBusy=true
+  lastList=Date.now()
+  api.contacts(query).then(users=>{
+    if(stamp===revision)renderList(users,query)
+  }).catch(warn).finally(()=>{if(stamp===revision)listBusy=false})
+}
+document.onvisibilitychange=()=>{if(!document.hidden)refresh()}
+function queue(m){
+  if(m.id||outbox.get(m.nonce)?.sending)return
+  m.sending=true
+  m.failed=false
+  outbox.set(m.nonce,m)
+  const id=m.recipient
+  if(dialog?.id===id){put(dialog,m);draw(dialog,true)}
+  const send=async()=>{
+    try{
+      const saved=await api.send(id,m.body,m.nonce)
+      outbox.delete(m.nonce)
+      if(dialog?.id===id){put(dialog,saved);draw(dialog)}
+      lastList=0
+    }catch(error){
+      if(!outbox.has(m.nonce))return
+      m.failed=true
+      if(dialog?.id===id){put(dialog,m);draw(dialog)}
+      warn(error)
+    }finally{m.sending=false}
+  }
+  const task=(chains.get(id)||Promise.resolve()).then(send,send)
+  chains.set(id,task)
+  task.finally(()=>{if(chains.get(id)===task)chains.delete(id)})
+}
+input.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
+    e.preventDefault()
+    $('#composer').requestSubmit()
+  }
+}
+$('#composer button').onpointerdown=e=>{
+  if(document.activeElement===input)e.preventDefault()
+}
+$('#composer').onsubmit=e=>{
+  e.preventDefault()
+  const body=input.value.trim()
+  if(!peer||!body)return
+  const nonce=crypto.randomUUID()
+  input.value=''
+  drafts.delete(peer.id)
+  input.focus({preventScroll:true})
+  queue({sender:me.id,recipient:peer.id,nonce,body,sent:Date.now()})
+}
+api.me().then(start).catch(err=>{
+  $('#auth').hidden=false
+  if(err.status!==401)warn(err)
+})

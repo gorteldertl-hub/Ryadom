@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Рядом · Сообщения</title><link rel="stylesheet" href="/ui.css">
+<body>
+<form id="auth" hidden>
+  <div class="brand"><b>↗</b> Рядом</div>
+  <h1 id="heading">Вход</h1>
+  <label>Логин<input required name="login" autocomplete="username" placeholder="Например, alex_01" maxlength="24"></label>
+  <label>Пароль<input required type="password" name="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Минимум 8 символов"></label>
+  <button id="submit">Войти</button><button type="button" class="link" id="toggle">Создать аккаунт</button>
+</form>
+<main hidden id="shell">
+<nav id="tabs" aria-label="Разделы"><button id="messagesTab" aria-pressed="true">Сообщения</button><button id="gamesTab" aria-pressed="false">Игры</button></nav>
+<div id="games" hidden>
+ <div class="gameBody">
+  <div class="arena">
+   <div id="lobby">
+    <div class="label">ГОЛОСОВЫЕ КОМНАТЫ</div>
+    <h1>Собери команду</h1>
+    <p>До четырёх игроков. Пригласи друзей по коду. Микрофон при входе выключен.</p>
+    <button id="create">＋ Создать комнату</button>
+    <form id="join"><input aria-label="Код комнаты" placeholder="Код комнаты" maxlength="12" required autocapitalize="off"><button>Войти</button></form>
+    <small>Подключение напрямую через WebRTC. Участники могут видеть сетевые адреса друг друга. Передавай код только знакомым.</small>
+   </div>
+   <div id="room" hidden>
+    <div class="label">В КОМНАТЕ <span id="count"></span></div>
+    <div class="row"><h2 id="code"></h2><button id="copy">Поделиться</button></div>
+    <div id="videos"></div><div id="members"></div>
+    <div class="controls"><button id="mic">Включить микрофон</button><button id="share">Показать экран</button><button id="hangup">Выйти</button></div>
+    <small id="hint"></small><button hidden id="sound">Включить звук</button>
+   </div>
+  </div>
+  <div class="activity">
+   <h2>Моя игра</h2>
+   <form id="gameForm"><input maxlength="48" aria-label="Название игры" placeholder="Например, CS2"><button>Сохранить</button></form>
+   <small id="saved"></small><button class="link" id="clearGame">Сбросить статус</button>
+   <h2>Друзья онлайн</h2><div id="friends"></div>
+  </div>
+ </div>
+</div>
+  <aside>
+    <div class="row"><div class="brand"><b>↗</b> Рядом</div><button class="link" id="exit">Выйти</button></div>
+    <small id="account"></small>
+    <input type="search" id="search" placeholder="Найти по логину" aria-label="Поиск пользователей">
+    <div id="list"></div>
+  </aside>
+  <section>
+    <div id="empty"><b>✉</b><h2>Начните переписку</h2>Найдите собеседника по логину</div>
+    <article hidden id="chat">
+      <header class="row"><button id="back" class="link" aria-label="Назад">←</button><div class="identity"><strong id="name"></strong><small id="lastSeen" class="presence"></small></div></header>
+      <div id="history" role="log"></div>
+      <form id="composer"><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение" required></textarea><button aria-label="Отправить">↑</button></form>
+    </article>
+  </section>
+</main>
+<output hidden id="error" role="alert"></output>
+<script type="module" src="/app.js"></script></body></html>
