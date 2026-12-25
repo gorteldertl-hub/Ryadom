@@ -3,23 +3,7 @@
 <meta name="application-name" content="Рядом">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<script>
-  const systemDark=matchMedia('(prefers-color-scheme: dark)')
-  let preference='system'
-  try{preference=localStorage.getItem('ryadom-theme')||'system'}catch{}
-  function applyTheme(){
-    const root=document.documentElement
-    root.dataset.preference=preference
-    root.dataset.theme=preference==='system'?(systemDark.matches?'dark':'light'):preference
-  }
-  systemDark.addEventListener('change',applyTheme)
-  applyTheme()
-  window.chooseTheme=value=>{
-    preference=value
-    applyTheme()
-    try{localStorage.setItem('ryadom-theme',value)}catch{}
-  }
-</script>
+<script src="/theme.js"></script>
 <title>Рядом · Сообщения</title><link rel="stylesheet" href="/ui.css">
 <body>
 <form id="auth" hidden>
@@ -96,7 +80,11 @@
       <button data-mode="dark"><i></i>Тёмная</button>
       <button data-mode="system"><i></i>Системная</button>
     </div>
-    <small>Выбор сохраняется на этом устройстве.</small>
+    <div id="customRow">
+      <button id="useCustom" aria-pressed="false"><i></i>Своя тема</button>
+      <button id="editColors">Настроить цвета</button>
+    </div>
+    <small id="themeStatus" role="status">Выбор сохраняется на этом устройстве.</small>
   </div>
   <div hidden id="notifyPanel">
     <h2>Уведомления</h2>
@@ -120,5 +108,28 @@
   </button>
 </nav>
 </main>
+<dialog id="palette" aria-labelledby="paletteTitle">
+  <div class="paletteHeading"><h2 id="paletteTitle">Своя тема</h2><button id="cancelColors" aria-label="Закрыть без сохранения">×</button></div>
+  <div id="sample" aria-hidden="true">
+    <div class="sampleHead"><b>А</b><strong>Анна</strong><span>В сети</span><em>2</em></div>
+    <div class="sampleContact">Михаил <small>Был в сети 5 минут назад</small></div>
+    <div class="sampleChat">
+      <div class="bubble">Встретимся в семь?<small>18:02</small></div>
+      <div class="bubble own">Да, я рядом!<small>18:03 ✓</small></div>
+    </div>
+    <div class="sampleInput"><span>Сообщение</span><em>↑</em></div>
+    <div class="sampleNav">Профиль <strong>Чаты</strong> Настройки</div>
+    <div class="sampleGame"><div class="label">ИГРЫ</div><strong>Голосовая комната</strong><small>В комнате 2 игрока</small><span>Микрофон</span> <em>Выйти</em></div>
+  </div>
+  <div id="colorTools">
+    <select id="colorGroup" aria-label="Группа цветов"></select>
+    <select id="colorBase" aria-label="Начать с готовой темы">
+      <option value="">Сбросить…</option><option value="light">К светлой</option><option value="dark">К тёмной</option>
+    </select>
+  </div>
+  <div id="colorFields"></div>
+  <div id="paletteHint" role="status"></div>
+  <div class="paletteActions"><button id="undoColors">Отмена</button><button id="saveColors">Сохранить</button></div>
+</dialog>
 <output hidden id="error" role="alert"></output>
 <script type="module" src="/app.js"></script></body></html>

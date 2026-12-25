@@ -1,15 +1,5 @@
 import {post} from './notifications.js'
 const $=id=>document.getElementById(id)
-const modes=document.querySelectorAll('#themes button')
-function highlight(){
-  for(const button of modes)button.setAttribute('aria-pressed',String(button.dataset.mode===document.documentElement.dataset.preference))
-}
-for(const button of modes)button.onclick=()=>{
-  window.chooseTheme(button.dataset.mode)
-  highlight()
-}
-highlight()
-
 const cache=new Map(), queue=new Set(), pending=new Set()
 function paint(node,image){
   node.textContent=node.dataset.initial
