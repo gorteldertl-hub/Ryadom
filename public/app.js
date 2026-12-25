@@ -61,6 +61,17 @@ function select(person){
   $('#search').value=''
   refresh()
 }
+const workspace=$('#workspace'),pageTitle=$('#pageTitle')
+const navigation=document.querySelectorAll('#bottomNav button')
+for(const button of navigation)button.onclick=()=>{
+  const chats=button.id==='chatsNav'
+  for(const item of navigation)item.removeAttribute('aria-current')
+  button.setAttribute('aria-current','page')
+  workspace.hidden=!chats
+  pageTitle.hidden=chats
+  pageTitle.textContent=chats?'':button.textContent.trim()
+  if(chats)$('#messagesTab').click()
+}
 $('#back').onclick=()=>select(null)
 $('#search').oninput=()=>refresh(true)
 function renderList(users,query){
@@ -143,7 +154,7 @@ async function loadDialog(d){
       put(d,m)
     }
     if(rows.length||!box.childElementCount)draw(d)
-    if(d.unread>d.read&&!document.hidden&&$('#games').hidden){
+    if(d.unread>d.read&&!document.hidden&&!workspace.hidden&&$('#games').hidden){
       const through=d.unread
       if(!d.marking){
         d.marking=true
@@ -153,7 +164,7 @@ async function loadDialog(d){
   }catch(e){if(d===dialog)warn(e)}finally{d.loading=false}
 }
 function refresh(force=true){
-  if(!me||!$('#games').hidden)return
+  if(!me||workspace.hidden||!$('#games').hidden)return
   if(dialog)loadDialog(dialog)
   if(!force&&(listBusy||Date.now()-lastList<(dialog?4000:1500)))return
   const stamp=++revision,query=$('#search').value.trim().replace(/^@/,'')
