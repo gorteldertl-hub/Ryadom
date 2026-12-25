@@ -62,6 +62,9 @@ export function syncPresence(data,render,started){
   const received=Math.round((started+Date.now())/2)
   renderGames=render
   friends=data.online
-  for(const u of friends)remember({...u,online:true,serverTime:snapshot},received)
+  const current=[...friends,...(data.statuses||[])]
+  const ids=new Set(current.map(u=>u.id))
+  for(const id of latest.keys())if(!ids.has(id))latest.delete(id)
+  for(const u of current)remember({...u,online:true,serverTime:snapshot},received)
   update()
 }

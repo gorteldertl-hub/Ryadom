@@ -26,6 +26,25 @@ async function enter({login,password},create=false){
     throw Error(({'auth/email-already-in-use':'Логин занят','auth/invalid-credential':'Проверь логин и пароль','auth/network-request-failed':'Нет связи с сервером','auth/too-many-requests':'Попробуй позже'})[e.code]||'Не удалось войти. Проверь доступ к Firebase.')
   }
 }
+// Only keep public presence listeners for the visible list and the open chat.
+// Never request a stranger's full status (it also contains their game).
+const visible=new Map()
+function trackPresence(ids){
+  const wanted=new Set(ids)
+  for(const [id,item] of visible)if(!wanted.has(id)||peers.get(id)?.status){
+    item.off.forEach(stop=>stop())
+    visible.delete(id)
+  }
+  for(const id of wanted){
+    if(visible.has(id)||peers.get(id)?.status)continue
+    const item={id,off:[]}
+    visible.set(id,item)
+    for(const field of ['active','at']){
+      item.off.push(onValue(path('status/'+id+'/'+field),s=>item[field]=s.val(),
+        ()=>{item[field]=null}))
+    }
+  }
+}
 function watch(id){
   if(peers.has(id))return peers.get(id)
   const p={id,version:0,rows:[],read:0,seen:0}
@@ -65,7 +84,7 @@ function subscribe(fn){
       await publish(!document.hidden)
     }
   }))
-  return ()=>stops.splice(0).forEach(stop=>stop())
+  return ()=>{trackPresence([]);stops.splice(0).forEach(stop=>stop())}
 }
 function publish(active){
   return set(path('status/'+me.id),{active,at:stamp(),game})
@@ -77,7 +96,7 @@ export const api={
     if(connected){await publish(false);await onDisconnect(path('status/'+me.id)).cancel()}
     await signOut(auth)
   },
-  subscribe,
+  subscribe,trackPresence,
   async contacts(term){
     if(term){
       term=term.toLowerCase()
@@ -146,7 +165,10 @@ export async function request(route,args={}){
     const online=[...peers.values()].filter(p=>p.login&&p.status).map(p=>({
       id:p.id,login:p.login,game:p.status.game,lastSeen:p.status.active&&connected?serverTime:p.status.at
     }))
-    return {serverTime,online,game}
+    const statuses=[...visible.values()]
+      .filter(p=>!peers.get(p.id)?.status&&typeof p.active==='boolean'&&Number.isFinite(p.at))
+      .map(p=>({id:p.id,lastSeen:p.active&&connected?serverTime:p.at}))
+    return {serverTime,online,statuses,game}
   }
   if(route==='/join')return join(args.room)
   const r=room

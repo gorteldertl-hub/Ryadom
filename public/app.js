@@ -75,6 +75,9 @@ for(const button of navigation)button.onclick=()=>{
 $('#back').onclick=()=>select(null)
 $('#search').oninput=()=>refresh(true)
 function renderList(users,query){
+  const ids=users.map(u=>u.id)
+  if(peer)ids.push(peer.id)
+  api.trackPresence(ids)
   const list=$('#list')
   list.replaceChildren()
   if(!users.length) list.append(el('p',query?'Никого не нашли':'Пока нет чатов. Введите логин друга в поиске.'))
