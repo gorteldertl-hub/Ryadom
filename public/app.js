@@ -1,6 +1,7 @@
 import {startGames,leave} from "./games.js"
 import {api} from './api.js'
 import './viewport.js'
+import {initNotifications,stopNotifications,incoming} from './notifications.js'
 import {showPresence} from './presence.js'
 const $=selector=>document.querySelector(selector)
 function el(tag,text,cls=''){
@@ -35,7 +36,7 @@ $('#auth').onsubmit=async e=>{
   }catch(err){warn(err)}finally{$('#submit').disabled=false}
 }
 $('#exit').onclick=async()=>{
-  try{await leave();await api.logout();unsubscribe();location.reload()}catch(err){warn(err)}
+  try{await leave();await stopNotifications();await api.logout();unsubscribe();location.reload()}catch(err){warn(err)}
 }
 function start(user){
   me=user
@@ -43,7 +44,19 @@ function start(user){
   $('#auth').hidden=$('#error').hidden=true
   $('#shell').hidden=false
   $('#account').textContent='@'+me.login
-  unsubscribe=api.subscribe(()=>refresh(true))
+  unsubscribe=api.subscribe(()=>refresh(true),(id,nonce)=>{
+    if(peer?.id===id&&!workspace.hidden&&$('#games').hidden&&!document.hidden&&document.hasFocus())return
+    incoming(id,nonce)
+  })
+  initNotifications(user.id,api.token,async id=>{
+    if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id))return
+    try{
+      const login=await api.profile(id)
+      if(!login)return
+      $('#chatsNav').click()
+      select({id,login})
+    }catch(e){warn(e)}
+  })
   refresh()
 }
 function select(person){
@@ -69,7 +82,8 @@ for(const button of navigation)button.onclick=()=>{
   button.setAttribute('aria-current','page')
   workspace.hidden=!chats
   pageTitle.hidden=chats
-  pageTitle.textContent=chats?'':button.textContent.trim()
+  $('#pageHeading').textContent=chats?'':button.textContent.trim()
+  $('#notifyPanel').hidden=button.id!=='settingsNav'
   if(chats)$('#messagesTab').click()
 }
 $('#back').onclick=()=>select(null)

@@ -135,3 +135,10 @@ section,article,#history,aside{min-height:0}
   #bottomNav svg{width:18px;height:18px}
   #shell:has(#composer textarea:focus) #bottomNav{display:none}
 }
+#pageTitle{overflow:auto;font-size:16px}
+#pageHeading{font-size:24px;margin:0}
+#notifyPanel{max-width:510px;margin-top:24px;border:1px solid var(--line);border-radius:18px;padding:20px}
+#notifyPanel h2{font-size:18px;margin:0}
+#notifyState{text-align:left;margin:8px 0 18px;line-height:1.55}
+#notifyPanel button{font-size:14px}
+#notifyTest{margin-left:4px}

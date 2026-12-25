@@ -1,3 +1,4 @@
+import {notifyRecipient} from './notifications.js'
 import {initializeApp,getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,getDatabase,ref,get,set,update,push,onValue,onChildAdded,onDisconnect,serverTimestamp,query,orderByKey,startAt,endAt,limitToFirst} from './sdk.js'
 import {firebaseConfig} from './firebase-config.js'
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getDatabase(app)
@@ -45,6 +46,7 @@ function trackPresence(ids){
     }
   }
 }
+let onIncoming=()=>{},startedAt=0
 function watch(id){
   if(peers.has(id))return peers.get(id)
   const p={id,version:0,rows:[],read:0,seen:0}
@@ -58,10 +60,12 @@ function watch(id){
       p.version++;change()
     }))
     stops.push(onValue(path('messages/'+pair),s=>{
+      const known=incoming?new Set(p.rows.filter(m=>m.sender===sender).map(m=>m.nonce)):null
       p.rows=p.rows.filter(m=>m.sender!==sender)
       s.forEach(v=>{
         const {body,sent}=v.val()
         p.rows.push({sender,recipient,nonce:v.key,body,sent,id:sent})
+        if(incoming&&!known.has(v.key)&&sent>startedAt+offset&&sent>p.read)onIncoming(sender,v.key)
       })
       p.rows.sort((a,b)=>a.sent-b.sent)
       if(incoming&&s.exists()&&!p.watching){
@@ -73,7 +77,9 @@ function watch(id){
   }
   return p
 }
-function subscribe(fn){
+function subscribe(fn,receive){
+  startedAt=Date.now()
+  onIncoming=receive
   notify=fn
   stops.push(onValue(path('.info/serverTimeOffset'),s=>offset=s.val()||0))
   stops.push(onChildAdded(path('contacts/'+me.id),s=>watch(s.key)))
@@ -97,6 +103,8 @@ export const api={
     await signOut(auth)
   },
   subscribe,trackPresence,
+  token:()=>auth.currentUser.getIdToken(),
+  profile:async id=>(await get(path('profiles/'+id))).val(),
   async contacts(term){
     if(term){
       term=term.toLowerCase()
@@ -125,6 +133,7 @@ export const api={
     }catch(e){
       if(!(await get(path(key))).exists())throw Error('Не удалось отправить')
     }finally{pending.delete(nonce);p.version++;change()}
+    notifyRecipient(id,nonce)
     const m=p.rows.find(m=>m.sender===me.id&&m.nonce===nonce)
     if(m)return {...m}
     const saved=(await get(path(key))).val()
