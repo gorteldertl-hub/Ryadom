@@ -1,5 +1,5 @@
 import {DurableObject} from 'cloudflare:workers'
-import {buildPushHTTPRequest} from '@pushforge/builder'
+import {buildPushPayload} from '@block65/webcrypto-web-push'
 import {createRemoteJWKSet,jwtVerify} from 'jose'
 
 const project='ryadom-6340a'
@@ -42,27 +42,32 @@ export class PushRegistry extends DurableObject{
     this.sql.exec('INSERT OR REPLACE INTO devices VALUES(?,?,?,?)',endpoint,owner,JSON.stringify(subscription),Date.now())
     this.sql.exec('DELETE FROM devices WHERE endpoint IN (SELECT endpoint FROM devices WHERE owner=? ORDER BY updated DESC LIMIT -1 OFFSET 6)',owner)
   }
-  async send(sender,recipient,nonce){
+  async send(sender,recipient,nonce,testEndpoint=null){
     const now=Date.now(),id=sender+':'+recipient+':'+nonce
     this.sql.exec('DELETE FROM recent WHERE at<?',now-180000)
+    if(testEndpoint&&this.sql.exec('SELECT 1 FROM recent WHERE sender=? AND recipient=? AND at>? LIMIT 1',sender,sender,now-5000).toArray().length)return 429
     if(this.sql.exec('SELECT 1 FROM recent WHERE id=?',id).toArray().length)return
-    if(this.sql.exec('SELECT count(*) n FROM recent WHERE sender=? AND at>?',sender,now-60000).one().n>=30)return
+    if(this.sql.exec('SELECT count(*) n FROM recent WHERE sender=? AND at>?',sender,now-60000).one().n>=30)return 429
     this.sql.exec('INSERT INTO recent VALUES(?,?,?,?)',id,sender,recipient,now)
     if(!await this.ctx.storage.getAlarm())await this.ctx.storage.setAlarm(now+240000)
     const devices=this.sql.exec('SELECT * FROM devices WHERE owner=?',recipient).toArray()
-    await Promise.allSettled(devices.map(async d=>{
+    const results=await Promise.allSettled(devices.filter(d=>!testEndpoint||d.endpoint===testEndpoint).map(async d=>{
       const subscription=JSON.parse(d.data)
-      const {endpoint,headers,body}=await buildPushHTTPRequest({
-        privateJWK:this.keys.privateJWK,subscription,
-        message:{adminContact:home,payload:{sender,recipient,nonce},options:{ttl:1800,urgency:'high'}}
-      })
-      const res=await fetch(endpoint,{method:'POST',headers,body,redirect:'error'})
-      if([404,410].includes(res.status))this.sql.exec('DELETE FROM devices WHERE endpoint=? AND updated=?',endpoint,d.updated)
+      const data=testEndpoint?{test:true,nonce}:{sender,recipient,nonce}
+      const request=await buildPushPayload({data,options:{ttl:testEndpoint?60:1800,urgency:'high'}},
+        subscription,{subject:home,publicKey:this.keys.publicKey,privateKey:this.keys.privateJWK.d})
+      const res=await fetch(d.endpoint,{...request,redirect:'error'})
+      if([404,410].includes(res.status))this.sql.exec('DELETE FROM devices WHERE endpoint=? AND updated=?',d.endpoint,d.updated)
       await res.body?.cancel()
+      return res.status
     }))
+    if(testEndpoint)return results.length?(results[0].value||502):410
+    for(const result of results)if(result.status==='rejected'||result.value>=300)
+      console.warn('Push failed',result.value||502)
   }
   async alarm(){
     this.sql.exec('DELETE FROM recent WHERE at<?',Date.now()-180000)
+    if(testEndpoint&&this.sql.exec('SELECT 1 FROM recent WHERE sender=? AND recipient=? AND at>? LIMIT 1',sender,sender,now-5000).toArray().length)return 429
     if(this.sql.exec('SELECT 1 FROM recent LIMIT 1').toArray().length)await this.ctx.storage.setAlarm(Date.now()+240000)
   }
 }
@@ -70,13 +75,13 @@ export default {
   async fetch(req,env,ctx){
     const origin=req.headers.get('Origin')
     const route=new URL(req.url).pathname
-    if(route==='/'&&req.method==='GET')return new Response('Ryadom push service')
+    if(route==='/'&&req.method==='GET')return new Response('Ryadom push service v2')
     if(![home,'https://ryadom-6340a.firebaseapp.com'].includes(origin))return new Response(null,{status:403})
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET,POST,OPTIONS',Vary:'Origin','Cache-Control':'no-store'}
     const reply=(status,data={})=>Response.json(data,{headers,status})
     if(req.method==='OPTIONS')return new Response(null,{headers,status:204})
     const registry=env.PUSH.get(env.PUSH.idFromName('ryadom-v1'))
-    if(route==='/key'&&req.method==='GET')return reply(200,{key:await registry.key()})
+    if(route==='/key'&&req.method==='GET')return reply(200,{key:await registry.key(),version:2})
     if(req.method!=='POST'||Number(req.headers.get('Content-Length')||99999)>5000)return reply(400)
     try{
       const token=req.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1]
@@ -94,6 +99,10 @@ export default {
         return reply(202)
       }
       if(!validEndpoint(endpoint))return reply(400)
+      if(route==='/test'){
+        const status=await registry.send(owner,owner,crypto.randomUUID(),endpoint)
+        return reply(200,{status})
+      }
       if(route==='/unsubscribe')await registry.device(owner,endpoint,null)
       else if(route==='/subscribe'&&typeof keys?.p256dh==='string'&&typeof keys.auth==='string'&&/^[\w-]{87}$/.test(keys.p256dh)&&/^[\w-]{22}$/.test(keys.auth))
         await registry.device(owner,endpoint,{endpoint,keys:{auth:keys.auth,p256dh:keys.p256dh}})
