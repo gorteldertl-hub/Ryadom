@@ -25,6 +25,10 @@ export class PushRegistry extends DurableObject{
     this.sql.exec('CREATE INDEX IF NOT EXISTS by_owner ON devices(owner,updated)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS recent(id TEXT PRIMARY KEY, sender TEXT, recipient TEXT, at INTEGER)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS avatars(owner TEXT PRIMARY KEY, image TEXT NOT NULL)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS cards(owner TEXT PRIMARY KEY,data TEXT)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS folders(owner TEXT PRIMARY KEY,data TEXT,version INTEGER)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS actions(seq INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,kind TEXT,ref TEXT,value TEXT,UNIQUE(owner,kind,ref))')
+    this.sql.exec('CREATE INDEX IF NOT EXISTS action_sync ON actions(owner,seq)')
     ctx.blockConcurrencyWhile(async()=>{
       this.keys=await ctx.storage.get('vapid')
       if(!this.keys){
@@ -33,6 +37,36 @@ export class PushRegistry extends DurableObject{
         await ctx.storage.put('vapid',this.keys)
       }
     })
+  }
+  async profiles(ids){
+    return this.sql.exec('SELECT owner,data FROM cards WHERE owner IN ('+ids.map(()=>'?').join(',')+')',...ids).toArray().map(r=>({id:r.owner,...JSON.parse(r.data)}))
+  }
+  async saveCard(owner,card){
+    this.sql.exec('INSERT OR REPLACE INTO cards VALUES(?,?)',owner,JSON.stringify(card))
+  }
+  async preferences(owner,folders,version){
+    const row=this.sql.exec('SELECT data,version FROM folders WHERE owner=?',owner).toArray()[0]
+    const current=row?.version||0
+    if(!folders)return {folders:row?JSON.parse(row.data):[],version:current}
+    if(version!==current)return {conflict:true}
+    this.sql.exec('INSERT OR REPLACE INTO folders VALUES(?,?,?)',owner,JSON.stringify(folders),current+1)
+    return {folders,version:current+1}
+  }
+  async changes(owner,after){
+    const rows=this.sql.exec('SELECT seq,kind,ref,value FROM actions WHERE owner=? AND seq>? ORDER BY seq LIMIT 101',owner,after).toArray()
+    return {more:rows.length>100,rows:rows.slice(0,100)}
+  }
+  async action(owner,from,to,nonce,action,body){
+    const ref=from+':'+to+':'+nonce
+    const put=(who,kind,key,value)=>this.sql.exec('INSERT OR REPLACE INTO actions(owner,kind,ref,value) VALUES(?,?,?,?)',who,kind,key,value)
+    if(action==='hide'){put(owner,'hide',ref,'');return true}
+    const existing=this.sql.exec("SELECT value FROM actions WHERE owner=? AND kind='change' AND ref=?",from,ref).toArray()[0]
+    if(existing?.value===''&&action!=='unpin')return false
+    for(const who of [from,to]){
+      if(action==='pin'||action==='unpin')put(who,'pin',who===from?to:from,action==='pin'?ref:'')
+      else put(who,'change',ref,action==='edit'?body:'')
+    }
+    return true
   }
   async saveAvatar(owner,image){
     if(image===null)this.sql.exec('DELETE FROM avatars WHERE owner=?',owner)
@@ -83,20 +117,55 @@ export default {
   async fetch(req,env,ctx){
     const origin=req.headers.get('Origin')
     const route=new URL(req.url).pathname
-    if(route==='/'&&req.method==='GET')return new Response('Ryadom push service v3')
+    if(route==='/'&&req.method==='GET')return new Response('Ryadom push service v4')
     if(![home,'https://ryadom-6340a.firebaseapp.com'].includes(origin))return new Response(null,{status:403})
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET,POST,OPTIONS',Vary:'Origin','Cache-Control':'no-store'}
     const reply=(status,data={})=>Response.json(data,{headers,status})
     if(req.method==='OPTIONS')return new Response(null,{headers,status:204})
     const registry=env.PUSH.get(env.PUSH.idFromName('ryadom-v1'))
     if(route==='/key'&&req.method==='GET')return reply(200,{key:await registry.key(),version:2})
-    if(req.method!=='POST'||Number(req.headers.get('Content-Length')||99999)>(route==='/avatar'?65000:5000))return reply(400)
+    if(req.method!=='POST'||Number(req.headers.get('Content-Length')||99999)>(['/avatar','/folders','/action'].includes(route)?65000:10000))return reply(400)
     try{
       const token=req.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1]
       const {payload}=await jwtVerify(token,jwks,{issuer:'https://securetoken.google.com/'+project,audience:project,algorithms:['RS256'],requiredClaims:['sub','exp','iat']})
       const owner=payload.sub
       if(!uid.test(owner))return reply(403)
       const body=await req.json()
+      const validId=x=>typeof x==='string'&&uid.test(x)
+      const validName=(x,max)=>typeof x==='string'&&x.length<=max&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(x)
+      if(route==='/profiles'){
+        if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>50||!body.ids.every(validId))return reply(400)
+        return reply(200,await registry.profiles(body.ids))
+      }
+      if(route==='/profile'){
+        const {name,bio,colors,angle}=body
+        if(!validName(name,64)||!validName(bio,150)||!Array.isArray(colors)||colors.length!==4||
+          !colors.every(c=>typeof c==='string'&&/^#[a-f0-9]{6}$/i.test(c))||!Number.isInteger(angle)||angle<0||angle>360)return reply(400)
+        await registry.saveCard(owner,{name:name.trim(),bio:bio.trim(),colors,angle})
+        return reply(200)
+      }
+      if(route==='/folders'){
+        const {folders,version}=body
+        if(folders!==undefined&&(!Array.isArray(folders)||folders.length>60||!folders.every(f=>
+          validId(f.id)&&validName(f.name,50)&&f.name.trim()&&Array.isArray(f.chats)&&f.chats.every(validId))))return reply(400)
+        return reply(200,await registry.preferences(owner,folders?.map(({id,name,chats})=>({id,name,chats})),version))
+      }
+      if(route==='/changes'){
+        if(!Number.isSafeInteger(body.after)||body.after<0)return reply(400)
+        return reply(200,await registry.changes(owner,body.after))
+      }
+      if(route==='/action'){
+        const {from,to,nonce,action,text}=body
+        if(!validId(from)||!validId(to)||from===to||![from,to].includes(owner)||
+          typeof nonce!=='string'||!/^[a-f0-9-]{36}$/.test(nonce)||
+          !['hide','delete','edit','pin','unpin'].includes(action))return reply(400)
+        if((action==='delete'||action==='edit')&&owner!==from)return reply(403)
+        if(action==='edit'&&(typeof text!=='string'||!text.trim()||text.length>4000))return reply(400)
+        const check=await fetch(db+'/messages/'+from+'/'+to+'/'+nonce+'/sent.json?auth='+encodeURIComponent(token),{redirect:'error',cache:'no-store'})
+        if(!check.ok||typeof await check.json()!=='number')return reply(403)
+        if(!await registry.action(owner,from,to,nonce,action,text))return reply(409)
+        return reply(200)
+      }
       if(route==='/avatar'){
         const {image}=body
         if(image!==null&&(typeof image!=='string'||image.length>64000||
