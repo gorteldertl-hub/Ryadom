@@ -4,7 +4,7 @@
 <link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <script src="/theme.js"></script>
-<title>Рядом · Сообщения</title><link rel="stylesheet" href="/ui.css">
+<title>Рядом · Сообщения</title><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/social.css">
 <body>
 <form id="auth" hidden>
   <div class="brand"><b>↗</b> Рядом</div>
@@ -47,12 +47,13 @@
     <div class="row"><div class="brand"><b>↗</b> Рядом</div><button class="link" id="exit">Выйти</button></div>
     <small id="account"></small>
     <input type="search" id="search" placeholder="Найти по логину" aria-label="Поиск пользователей">
-    <div id="list"></div>
+    <nav id="folderTabs" aria-label="Папки чатов"></nav><div id="list"></div>
   </aside>
   <section>
     <div id="empty"><b>✉</b><h2>Начните переписку</h2>Найдите собеседника по логину</div>
     <article hidden id="chat">
-      <header class="row"><button id="back" class="link" aria-label="Назад">←</button><b id="peerAvatar" aria-hidden="true"></b><div class="identity"><strong id="name"></strong><small id="lastSeen" class="presence"></small></div></header>
+      <header class="row"><button id="back" class="link" aria-label="Назад">←</button><b id="peerAvatar" aria-hidden="true"></b><div class="identity"><button id="name" dir="auto"></button><small id="lastSeen" class="presence"></small></div></header>
+      <div id="pinned" hidden><button id="jumpPin"></button><button id="unpin" aria-label="Открепить">×</button></div>
       <div id="history" role="log"></div>
       <form id="composer">
         <button id="emojiToggle" type="button" aria-label="Эмодзи" aria-controls="emojiPanel" aria-expanded="false">
@@ -69,10 +70,28 @@
   </section>
 </div>
 <div hidden id="pageTitle">
-  <h1 id="pageHeading"></h1>
+  <button id="settingsBack" hidden class="link">← Настройки</button><h1 id="pageHeading"></h1>
   <div hidden id="profilePanel" class="card">
-    <b id="myAvatar" aria-hidden="true"></b>
-    <h2 id="myLogin"></h2>
+    <div id="ownCover" class="cover">
+      <b id="myAvatar" aria-hidden="true"></b>
+      <h2 dir="auto"></h2><span id="myLogin"></span><p dir="auto"></p>
+    </div>
+    <div class="profileLinks">
+      <button id="editCard" class="link">Изменить профиль</button>
+      <button id="showQR" class="link">QR-код</button>
+    </div>
+    <form hidden id="cardForm">
+      <label>Имя<input id="displayName" maxlength="64" dir="auto" placeholder="Как тебя называть?"></label>
+      <label>О себе<input id="bio" maxlength="150" dir="auto" placeholder="Пара слов о себе"></label>
+      <label>Фон<select id="fillMode"><option>Градиент</option><option>Один цвет</option></select></label>
+      <div id="swatches">
+        <label>Начало<input type="color"></label><label>Середина<input type="color"></label>
+        <label>Конец<input type="color"></label><label>Текст<input type="color"></label>
+      </div>
+      <label>Угол градиента<input id="angle" type="range" min="0" max="360"></label>
+      <small id="cardHint"></small>
+      <div class="row"><button>Сохранить</button><button type="button" class="link" id="cancelCard">Отмена</button></div>
+    </form>
     <p>Фото видно другим пользователям «Рядом».</p>
     <input type="file" id="photoFile" accept="image/*" hidden>
     <button id="pickPhoto">Добавить фото</button>
@@ -82,6 +101,23 @@
       <button id="cancelPhoto" class="link">Отмена</button>
     </div>
     <small id="photoStatus" role="status"></small>
+  </div>
+  <div id="settingsMenu" hidden>
+    <button data-panel="themePanel">Тема сайта</button>
+    <button data-panel="wallpaper">Фон переписки</button>
+    <button data-panel="folderPanel">Папки</button>
+    <button data-panel="notifyPanel">Уведомления</button>
+  </div>
+  <div id="folderPanel" class="card" hidden>
+    <h2>Папки</h2>
+    <div id="folderList"></div>
+    <button id="newFolder">Создать папку</button>
+    <form id="folderForm" hidden>
+      <label>Название папки<input id="folderName" required maxlength="50" dir="auto"></label>
+      <div id="folderChats"></div>
+      <div class="row"><button>Сохранить</button><button type="button" class="link" id="cancelFolder">Отмена</button></div>
+      <button type="button" id="removeFolder" class="link">Удалить папку</button>
+    </form>
   </div>
   <div hidden id="themePanel" class="card" role="group" aria-labelledby="themeTitle">
     <h2 id="themeTitle">Тема сайта</h2>
@@ -95,7 +131,8 @@
       <button id="editColors">Настроить цвета</button>
     </div>
     <small id="themeStatus" role="status">Выбор сохраняется на этом устройстве.</small>
-    <div id="wallpaper" role="group" aria-labelledby="wallTitle">
+  </div>
+    <div id="wallpaper" class="card" hidden role="group" aria-labelledby="wallTitle">
       <h2 id="wallTitle">Фон переписки</h2>
       <small>Для всех твоих чатов в этом браузере. Собеседники фото не увидят.</small>
       <div id="wallPreview" aria-hidden="true">
@@ -117,7 +154,6 @@
       </div>
       <small id="wallState" role="status"></small>
     </div>
-  </div>
   <div hidden id="notifyPanel">
     <h2>Уведомления</h2>
     <p id="notifyState" role="status"></p>
@@ -140,6 +176,32 @@
   </button>
 </nav>
 </main>
+<dialog id="visitor" class="sheet">
+  <div id="peerCover" class="cover"><b></b><h2 dir="auto"></h2><span></span><p dir="auto"></p></div>
+  <button id="writePeer">Написать сообщение</button>
+  <button class="link" data-close>Закрыть</button>
+</dialog>
+<dialog id="qrSheet" class="sheet">
+  <h2>Мой QR-код</h2>
+  <canvas id="qrImage" aria-label="QR-код профиля"></canvas>
+  <a id="cardLink"></a>
+  <button id="copyProfile">Скопировать ссылку</button><button class="link" data-close>Закрыть</button>
+</dialog>
+<dialog id="actions" class="sheet">
+  <div id="quote" dir="auto"></div>
+  <div id="choices">
+    <button id="editMessage">Редактировать</button>
+    <button id="pinMessage">Закрепить</button>
+    <button id="deleteMessage">Удалить</button>
+  </div>
+  <form hidden id="editForm">
+    <textarea id="newBody" required rows="4" maxlength="4000" aria-label="Текст сообщения"></textarea>
+    <button>Сохранить</button>
+  </form>
+  <div id="deleteOptions" hidden><button id="hideMessage">Удалить у меня</button><button id="eraseMessage">Удалить у обоих</button></div>
+  <small role="alert"></small>
+  <button class="link" data-close>Отмена</button>
+</dialog>
 <dialog id="palette" aria-labelledby="paletteTitle">
   <div class="paletteHeading"><h2 id="paletteTitle">Своя тема</h2><button id="cancelColors" aria-label="Закрыть без сохранения">×</button></div>
   <div id="sample" aria-hidden="true">

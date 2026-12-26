@@ -1,3 +1,5 @@
+import {initSocial,visit,panel,display,fetchCards,filtered} from './social.js'
+import {initActions,bindRow,pinnedBar,sync,ready} from './actions.js'
 import {initProfile,avatar} from './appearance.js'
 import {startGames,leave} from "./games.js"
 import {api} from './api.js'
@@ -59,6 +61,11 @@ function start(user){
       select({id,login})
     }catch(e){warn(e)}
   })
+  initActions(user,()=>{
+    if(dialog)dialog.version=undefined
+    refresh()
+  },warn,api.persist)
+  initSocial(user,warn,refresh,select)
   initProfile(user)
   refresh()
 }
@@ -71,7 +78,12 @@ function select(person){
   $('#shell').classList.toggle('open',!!peer)
   $('#chat').hidden=!peer
   $('#empty').hidden=!!peer
-  $('#name').textContent=peer?'@'+peer.login:''
+  $('#pinned').hidden=true
+  if(peer){
+    display(peer,$('#name'))
+    fetchCards([peer.id],true).catch(()=>{})
+    sync().catch(()=>{})
+  }
   if(peer)avatar($('#peerAvatar'),peer)
   showPresence($('#lastSeen'),peer)
   box.replaceChildren()
@@ -89,25 +101,31 @@ for(const button of navigation)button.onclick=()=>{
   pageTitle.hidden=chats
   $('#pageHeading').textContent=chats?'':button.textContent.trim()
   $('#profilePanel').hidden=button.id!=='profileNav'
-  $('#themePanel').hidden=$('#notifyPanel').hidden=button.id!=='settingsNav'
+  panel(button.id==='settingsNav'?'menu':'')
   if(chats)$('#messagesTab').click()
 }
-$('#back').onclick=()=>select(null)
+$('#name').onclick=()=>visit(peer)
+$('#peerAvatar').onclick=()=>visit(peer)
+$('#back').onclick=()=>{input.blur();select(null)}
 $('#search').oninput=()=>refresh(true)
 function renderList(users,query){
+  if(!query)users=filtered(users)
+  fetchCards(users.map(u=>u.id)).catch(()=>{})
   const ids=users.map(u=>u.id)
   if(peer)ids.push(peer.id)
   api.trackPresence(ids)
   const list=$('#list')
   list.replaceChildren()
-  if(!users.length) list.append(el('p',query?'Никого не нашли':'Пока нет чатов. Введите логин друга в поиске.'))
+  if(!users.length) list.append(el('p',query?'Никого не нашли':!ready?'Загрузка чатов…':'Пока нет чатов. Введите логин друга в поиске.'))
   for(const u of users){
     const item=el('button','',u.id===peer?.id?'person active':'person')
     const info=el('div','')
     const status=el('small','','presence')
     showPresence(status,u)
     if(u.id===peer?.id)showPresence($('#lastSeen'),u)
-    info.append(el('strong',u.login),status,el('small',u.body||'Начать диалог'))
+    const title=el('strong','')
+    display(u,title)
+    info.append(title,status,el('small',query?'@'+u.login:u.body||'Начать диалог'))
     item.append(avatar(el('b',''),u),info)
     if(u.unread) item.append(el('span',u.unread))
     item.onclick=()=>select(u)
@@ -120,7 +138,7 @@ const timeFormat=new Intl.DateTimeFormat('ru',{hour:'2-digit',minute:'2-digit'})
 function label(row){
   const m=row.message
   const mark=m.sender!==me.id?'':m.failed?' · Не отправлено':!m.id?' · Отправляется…':m.seen?'  ✓✓':'  ✓'
-  row.note.textContent=timeFormat.format(m.sent)+mark
+  row.note.textContent=timeFormat.format(m.sent)+(m.edited?' · изм.':'')+mark
   row.retry.hidden=!m.failed
 }
 function put(d,m){
@@ -132,9 +150,11 @@ function put(d,m){
     const note=el('small',''),retry=el('button','Повторить','retry')
     node.append(note,retry)
     row={node,note,retry,message:m}
+    bindRow(row)
     retry.onclick=()=>queue(row.message)
     d.rows.set(key,row)
   }
+  if(row.message.body!==m.body)row.node.firstChild.textContent=m.body
   row.message=m
   if(m.id && m.sender===me.id)outbox.delete(m.nonce)
   if(m.id && m.sender===me.id && m.id<=d.seen)m.seen=1
@@ -144,6 +164,7 @@ function draw(d,force=false){
   if(d!==dialog)return
   const follow=force||box.scrollHeight-box.scrollTop-box.clientHeight<70
   const rows=[...d.rows.values()].sort((a,b)=>(a.message.id||Infinity)-(b.message.id||Infinity))
+  pinnedBar(d.id,rows)
   const nodes=[]
   let day=''
   for(const row of rows){
@@ -154,7 +175,7 @@ function draw(d,force=false){
     if(row.day!==day)nodes.push(el('small',day=row.day,'date'))
     nodes.push(row.node)
   }
-  if(!rows.length)nodes.push(el('p','Напишите первое сообщение'))
+  if(!rows.length)nodes.push(el('p',ready?'Напишите первое сообщение':'Загрузка переписки…'))
   box.replaceChildren(...nodes)
   if(follow)box.scrollTop=box.scrollHeight
 }
@@ -162,8 +183,12 @@ async function loadDialog(d){
   if(d.loading)return
   d.loading=true
   try{
-    const {rows,seen}=await api.messages(d.id,d)
+    const {rows,seen,snapshot}=await api.messages(d.id,d)
     if(d!==dialog)return
+    if(snapshot){
+      const ids=new Set(rows.map(m=>m.sender+':'+m.nonce))
+      for(const [key,row] of d.rows)if(row.message.id&&!ids.has(key))d.rows.delete(key)
+    }
     if(seen>d.seen){
       d.seen=seen
       for(const row of d.rows.values()){
@@ -176,7 +201,7 @@ async function loadDialog(d){
       if(m.recipient===me.id&&!m.seen)d.unread=m.id
       put(d,m)
     }
-    if(rows.length||!box.childElementCount)draw(d)
+    if(snapshot||rows.length||!box.childElementCount)draw(d)
     if(d.unread>d.read&&!document.hidden&&!workspace.hidden&&$('#games').hidden){
       const through=d.unread
       if(!d.marking){
@@ -245,3 +270,46 @@ api.me().then(start).catch(err=>{
   $('#auth').hidden=false
   if(err.status!==401)warn(err)
 })
+
+// Use the same back action for a horizontal touch gesture and the header arrow.
+const chatView=$('#chat')
+const compact=matchMedia('(max-width:720px)')
+let swipe
+function cancelSwipe(){
+  swipe=null
+  chatView.style.removeProperty('--swipe-progress')
+  chatView.classList.remove('swipe-ready')
+}
+document.addEventListener('pointerdown',event=>{
+  cancelSwipe()
+  if(!compact.matches||!peer||event.pointerType!=='touch'||!event.isPrimary)return
+  if(!chatView.contains(event.target)||event.target.closest('button,form,a,input,textarea'))return
+  if(!window.getSelection()?.isCollapsed||window.visualViewport?.scale>1.01)return
+  swipe={id:event.pointerId,x:event.clientX,y:event.clientY,chat:dialog,
+    distance:Math.min(96,chatView.clientWidth*.22)}
+},{passive:true})
+function trackSwipe(event){
+  if(!swipe||event.pointerId!==swipe.id)return
+  const dx=event.clientX-swipe.x,dy=Math.abs(event.clientY-swipe.y)
+  if(Math.max(Math.abs(dx),dy)<10)return false
+  if(dx<dy*1.6||swipe.chat!==dialog||!compact.matches||!window.getSelection()?.isCollapsed){
+    cancelSwipe()
+    return false
+  }
+  chatView.style.setProperty('--swipe-progress',Math.min(1,dx/swipe.distance))
+  chatView.classList.toggle('swipe-ready',dx>=swipe.distance)
+  return dx>=swipe.distance
+}
+chatView.addEventListener('pointermove',trackSwipe,{passive:true})
+chatView.addEventListener('pointerup',event=>{
+  const back=trackSwipe(event)
+  cancelSwipe()
+  if(back){
+    input.blur()
+    const previous=dialog
+    requestAnimationFrame(()=>{if(previous===dialog)$('#back').click()})
+  }
+})
+chatView.addEventListener('pointercancel',cancelSwipe)
+chatView.addEventListener('contextmenu',cancelSwipe)
+window.addEventListener('blur',cancelSwipe)

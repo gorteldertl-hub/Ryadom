@@ -1,3 +1,4 @@
+import {visibleMessages,ready} from './actions.js'
 import {notifyRecipient} from './notifications.js'
 import {initializeApp,getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,getDatabase,ref,get,set,update,push,onValue,onChildAdded,onDisconnect,serverTimestamp,query,orderByKey,startAt,endAt,limitToFirst} from './sdk.js'
 import {firebaseConfig} from './firebase-config.js'
@@ -104,26 +105,33 @@ export const api={
   },
   subscribe,trackPresence,
   token:()=>auth.currentUser.getIdToken(),
+  lookup:async login=>(await get(path('names/'+login))).val(),
+  async persist(m,text){
+    if(m.sender!==me.id)throw Error('Недостаточно прав')
+    const key='messages/'+me.id+'/'+m.recipient+'/'+m.nonce
+    return set(path(text===null?key:key+'/body'),text)
+  },
   profile:async id=>(await get(path('profiles/'+id))).val(),
   async contacts(term){
     if(term){
-      term=term.toLowerCase()
+      term=term.toLowerCase().replace(/^@/,'')
       if(!/^[a-z0-9_]{1,24}$/.test(term))return []
       const result=await get(query(path('names'),orderByKey(),startAt(term),endAt(term+'\uf8ff'),limitToFirst(30)))
       const found=[]
       result.forEach(s=>{if(s.val()!==me.id)found.push({id:s.val(),login:s.key})})
       return found
     }
-    return [...peers.values()].filter(p=>p.login&&p.rows.length).map(p=>({
+    if(!ready)return []
+    return [...peers.values()].map(p=>({...p,rows:visibleMessages(p.rows)})).filter(p=>p.login&&p.rows.length).map(p=>({
       id:p.id,login:p.login,body:p.rows.at(-1).body,time:p.rows.at(-1).sent,
       unread:p.rows.filter(m=>m.sender===p.id&&m.sent>p.read).length
     })).sort((a,b)=>b.time-a.time)
   },
   async messages(id,d){
     const p=watch(id)
-    if(d.version===p.version)return {rows:[],seen:p.seen}
+    if(!ready||d.version===p.version)return {rows:[],seen:p.seen}
     d.version=p.version
-    return {seen:p.seen,rows:p.rows.filter(m=>m.sender!==me.id||!pending.has(m.nonce)).map(m=>({...m,seen:m.sent<=(m.sender===id?p.read:p.seen)}))}
+    return {snapshot:true,seen:p.seen,rows:visibleMessages(p.rows).filter(m=>m.sender!==me.id||!pending.has(m.nonce)).map(m=>({...m,seen:m.sent<=(m.sender===id?p.read:p.seen)}))}
   },
   async send(id,body,nonce){
     const p=watch(id),key='messages/'+me.id+'/'+id+'/'+nonce

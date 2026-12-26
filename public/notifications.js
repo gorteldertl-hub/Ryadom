@@ -26,8 +26,8 @@ function render(){
 export async function post(route,body){
   const res=await fetch(relay+route,{method:'POST',redirect:'error',credentials:'omit',
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+await token()},
-    body:JSON.stringify(body),keepalive:!route.startsWith('/avatar'),signal:AbortSignal.timeout(9000)})
-  if(!res.ok)throw Error('Сервер уведомлений вернул ошибку '+res.status)
+    body:JSON.stringify(body),keepalive:['/send','/unsubscribe'].includes(route),signal:AbortSignal.timeout(9000)})
+  if(!res.ok)throw Error('Ошибка сервера '+res.status)
   return res.json()
 }
 export function notifyRecipient(to,nonce){

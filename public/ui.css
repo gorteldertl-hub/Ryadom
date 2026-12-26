@@ -254,3 +254,15 @@ input::placeholder,textarea::placeholder{color:var(--placeholder);opacity:1}
 #composer #emojiPanel button:is(:hover,[aria-pressed=true]){background:var(--soft)}
 #emojiHint:empty{display:none}
 @media(max-width:360px){#composer{gap:4px}#composer #emojiPanel button{font-size:21px}}
+@media(max-width:720px){
+  #chat{position:relative}
+  #chat header,#history{touch-action:pan-y pinch-zoom}
+  #chat::before{
+    content:"←";position:absolute;left:10px;top:45%;pointer-events:none;
+    display:grid;place-items:center;width:42px;height:42px;border-radius:50%;
+    z-index:1;background:var(--panel);color:var(--accent);box-shadow:0 2px 12px #1113;
+    font-size:24px;opacity:var(--swipe-progress,0);
+    transform:translateX(calc((var(--swipe-progress,0) - 1) * 55px))
+  }
+  #chat.swipe-ready::before{background:var(--primary);color:var(--buttonText)}
+}

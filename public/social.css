@@ -1,0 +1,53 @@
+.open #tabs{display:none}
+.open aside,.open section{grid-row:2}
+.open #back{display:block}
+#chat{grid-template-rows:auto auto minmax(0,1fr) auto}
+#history{grid-row:3}
+#composer{grid-row:4}
+#name{background:none;color:var(--ink);font-weight:700;max-width:100%;padding:0;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#peerAvatar{cursor:pointer}
+#name:hover{text-decoration:underline}
+#pinned{display:flex;align-items:center;gap:6px;padding:4px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+#pinned button{font-size:14px;color:var(--accent);background:var(--soft);padding:9px}
+#jumpPin{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#history .bubble{-webkit-touch-callout:none}
+@media(pointer:coarse){#history .bubble{-webkit-user-select:none;user-select:none}}
+#folderTabs{display:flex;gap:6px;overflow:auto;flex:none;padding:10px 0 2px;scrollbar-width:thin}
+#folderTabs button{flex:none;padding:7px 12px;border-radius:20px;font-size:14px;background:var(--canvas);color:var(--muted);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folderTabs [aria-pressed=true]{background:var(--primary);color:var(--buttonText)}
+#settingsMenu{max-width:510px;margin-top:18px;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+#settingsMenu button,#folderList button{padding:18px 16px;display:flex;gap:10px;justify-content:space-between;width:100%;background:var(--panel);color:var(--ink);border-radius:0;text-align:left;overflow-wrap:anywhere}
+#settingsMenu button+button,#folderList button{border-top:1px solid var(--line)}
+#settingsMenu button:after,#folderList button:after{content:'›';color:var(--accent);font-size:22px;line-height:1}
+#settingsBack{font-size:16px;padding:5px 0}
+#folderList{margin:12px 0}
+#folderForm,#cardForm{display:grid;gap:14px;margin:14px 0;text-align:left}
+#folderForm .row{flex-wrap:wrap}
+#folderChats label{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;flex-wrap:wrap}
+#folderChats strong{color:var(--ink)}
+#folderChats input{width:20px;height:20px;accent-color:var(--primary);margin:0}
+#removeFolder,#deleteMessage,#eraseMessage{color:var(--danger)}
+#profilePanel{padding:12px}
+.cover{border-radius:16px;padding:28px 14px;text-align:center;overflow-wrap:anywhere}
+.cover h2,.cover p{color:inherit;margin:4px 0}
+.cover h2{font-size:23px}
+.cover span{font-size:15px}
+.cover p:empty{display:none}
+.cover b{width:104px;height:104px;margin:0 auto 12px;font-size:38px;outline:3px solid #ffffff96}
+#profilePanel .profileLinks{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+#profilePanel .profileLinks button,#cardForm .row button{min-width:0;margin:6px 0}
+#swatches{display:flex;gap:8px;flex-wrap:wrap}
+#swatches label{flex:1;text-align:center}
+#swatches input{padding:4px;height:46px;cursor:pointer}
+#fillMode{margin-left:10px;font:inherit;border:0;border-radius:10px;padding:10px;background:var(--canvas);color:var(--ink)}
+#angle{accent-color:var(--accent);padding:0}
+.sheet{width:min(410px,94vw);max-height:88dvh;overflow:auto;border:none;border-radius:22px;background:var(--panel);color:var(--ink);padding:16px;text-align:center}
+.sheet::backdrop{background:#090c2385}
+.sheet button{display:block;width:100%;margin-top:8px}
+#qrImage{width:min(270px,100%);image-rendering:pixelated}
+#cardLink{display:block;color:var(--accent);font-size:14px;overflow-wrap:anywhere}
+#choices button,#deleteOptions button{background:var(--canvas);color:var(--ink)}
+#choices #deleteMessage,#deleteOptions #eraseMessage{color:var(--danger)}
+#quote{max-height:100px;overflow:auto;padding:10px 12px;border-left:3px solid var(--accent);font-size:15px;overflow-wrap:anywhere;text-align:start;margin-bottom:12px}
+#actions small:not(:empty){display:block;color:var(--danger);margin-top:10px}
+@media(max-width:480px){#pageTitle{padding-bottom:40px}#cardForm input,#folderName{font-size:16px}#swatches label{font-size:12px}}
