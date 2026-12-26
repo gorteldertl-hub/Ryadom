@@ -117,7 +117,7 @@ export default {
   async fetch(req,env,ctx){
     const origin=req.headers.get('Origin')
     const route=new URL(req.url).pathname
-    if(route==='/'&&req.method==='GET')return new Response('Ryadom push service v4')
+    if(route==='/'&&req.method==='GET')return new Response('Ryadom push service v5')
     if(![home,'https://ryadom-6340a.firebaseapp.com'].includes(origin))return new Response(null,{status:403})
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'GET,POST,OPTIONS',Vary:'Origin','Cache-Control':'no-store'}
     const reply=(status,data={})=>Response.json(data,{headers,status})
@@ -125,11 +125,13 @@ export default {
     const registry=env.PUSH.get(env.PUSH.idFromName('ryadom-v1'))
     if(route==='/key'&&req.method==='GET')return reply(200,{key:await registry.key(),version:2})
     if(req.method!=='POST'||Number(req.headers.get('Content-Length')||99999)>(['/avatar','/folders','/action'].includes(route)?65000:10000))return reply(400)
+    let verified=false
     try{
       const token=req.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1]
       const {payload}=await jwtVerify(token,jwks,{issuer:'https://securetoken.google.com/'+project,audience:project,algorithms:['RS256'],requiredClaims:['sub','exp','iat']})
       const owner=payload.sub
       if(!uid.test(owner))return reply(403)
+      verified=true
       const body=await req.json()
       const validId=x=>typeof x==='string'&&uid.test(x)
       const validName=(x,max)=>typeof x==='string'&&x.length<=max&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(x)
@@ -161,9 +163,16 @@ export default {
           !['hide','delete','edit','pin','unpin'].includes(action))return reply(400)
         if((action==='delete'||action==='edit')&&owner!==from)return reply(403)
         if(action==='edit'&&(typeof text!=='string'||!text.trim()||text.length>4000))return reply(400)
-        const check=await fetch(db+'/messages/'+from+'/'+to+'/'+nonce+'/sent.json?auth='+encodeURIComponent(token),{redirect:'error',cache:'no-store'})
-        if(!check.ok||typeof await check.json()!=='number')return reply(403)
-        if(!await registry.action(owner,from,to,nonce,action,text))return reply(409)
+        let sent
+        try{
+          const check=await fetch(db+'/messages/'+from+'/'+to+'/'+nonce+'/sent.json?auth='+encodeURIComponent(token),{
+            redirect:'error',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(5500)
+          })
+          if(!check.ok)return reply(check.status===401||check.status===403?403:502,{code:'database'})
+          sent=await check.json()
+        }catch{return reply(502,{code:'read'})}
+        if(typeof sent!=='number')return reply(404,{code:'missing'})
+        if(!await registry.action(owner,from,to,nonce,action,text))return reply(409,{code:'deleted'})
         return reply(200)
       }
       if(route==='/avatar'){
@@ -198,6 +207,9 @@ export default {
         await registry.device(owner,endpoint,{endpoint,keys:{auth:keys.auth,p256dh:keys.p256dh}})
       else return reply(400)
       return reply(200)
-    }catch{return reply(403)}
+    }catch{
+      if(!verified)return reply(401,{code:'session'})
+      return reply(503,{code:'service'})
+    }
   }
 }
