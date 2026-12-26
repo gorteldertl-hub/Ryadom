@@ -23,11 +23,15 @@ function render(){
     label.textContent=remote?'Уведомления включены на этом устройстве, в том числе при закрытой вкладке.':'Уведомления включены, пока сайт открыт и браузер поддерживает соединение. Фоновая доставка не подключена.'
   }else label.textContent='Получай уведомления о новых сообщениях на этом устройстве. Текст переписки останется скрытым.'
 }
-export async function post(route,body){
+export async function post(route,body,renew=false){
   const res=await fetch(relay+route,{method:'POST',redirect:'error',credentials:'omit',
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+await token()},
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+await token(renew)},
     body:JSON.stringify(body),keepalive:['/send','/unsubscribe'].includes(route),signal:AbortSignal.timeout(9000)})
-  if(!res.ok)throw Error('Ошибка сервера '+res.status)
+  if(route==='/action'&&res.status===401&&!renew)return post(route,body,true)
+  if(!res.ok){
+    const details=await res.json().catch(()=>({}))
+    throw Object.assign(Error('Ошибка сервера '+res.status),{status:res.status,reason:details?.code})
+  }
   return res.json()
 }
 export function notifyRecipient(to,nonce){

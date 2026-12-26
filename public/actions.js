@@ -40,23 +40,61 @@ export function initActions(user,reload,warn,persist){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync().catch(()=>{})})
   window.addEventListener('online',()=>sync().catch(()=>{}))
 }
+function explain(e){
+  if(e.status===401)return 'Сессия истекла. Войди в «Рядом» заново.'
+  if(e.status===404||e.status===409)return 'Сообщение уже удалено или недоступно.'
+  if(e.status===400)return 'Проверь текст и обнови страницу. Сервер не принял данные сообщения.'
+  if(e.status===403)return e.reason==='database'?'Firebase не разрешил проверить сообщение.':'Нет прав для этого действия.'
+  if(!e.status)return 'Нет ответа от сервера. Проверь подключение и повтори попытку.'
+  return 'Сервис временно недоступен ('+e.status+'). Повтори попытку.'
+}
 async function run(m,action,text){
   if(active)return
   const sheet=$('actions'),error=sheet.querySelector('small')
+  const ownWrite=m.sender===me.id&&(action==='edit'||action==='delete')
+  const buttons=[...sheet.querySelectorAll('button')]
+  const value=action==='edit'?text:null
   active=true
+  buttons.forEach(b=>b.disabled=true)
+  error.textContent='Сохранение…'
   try{
-    await post('/action',{from:m.sender,to:m.recipient,nonce:m.nonce,action,text})
-    if(sheet.open)sheet.close()
-    if(busy)await busy.catch(()=>{})
-    await sync()
-    if(action==='edit'||action==='delete'){
-      try{await write(m,action==='edit'?text:null)}
-      catch{report(Error('Изменение видно в «Рядом». В Firebase остался исходный текст.'))}
+    try{
+      await post('/action',{from:m.sender,to:m.recipient,nonce:m.nonce,action,text})
+    }catch(e){
+      // A direct write must pass Firebase's author rules. Do not mask a
+      // confirmed deletion or a previous override with a false success.
+      if(!ownWrite||[400,404,409].includes(e.status)||
+         (action==='edit'&&changes.has(refOf(m))))throw e
+      try{
+        await write(m,value)
+      }catch(dbError){
+        if(/permission.denied/i.test(dbError.code||dbError.message)){
+          throw {description:'Firebase запретил запись. Проверь правила редактирования сообщений. '+explain(e)}
+        }
+        throw e
+      }
+      if(sheet.open)sheet.close()
+      refresh()
+      return
     }
-  }catch{
-    if(sheet.open)error.textContent='Не удалось выполнить действие. Повтори попытку.'
-    else report(Error('Не удалось обновить переписку'))
-  }finally{active=false}
+    if(sheet.open)sheet.close()
+    // Apply the confirmed action before downloading any unrelated changes.
+    const ref=refOf(m)
+    if(ownWrite)changes.set(ref,value??'')
+    if(action==='hide')hidden.add(ref)
+    if(action==='pin'||action==='unpin')pins.set(m.sender===me.id?m.recipient:m.sender,action==='pin'?ref:'')
+    refresh()
+    if(ownWrite)write(m,value).catch(()=>report(Error('Изменение видно в «Рядом». В Firebase остался исходный текст.')))
+    if(busy)await busy.catch(()=>{})
+    await sync().catch(()=>report(Error('Действие сохранено. Синхронизация повторится автоматически.')))
+  }catch(e){
+    const message=e.description||explain(e)
+    if(sheet.open)error.textContent=message
+    else report(Error(message))
+  }finally{
+    buttons.forEach(b=>b.disabled=false)
+    active=false
+  }
 }
 function open(m){
   if(!m.id||active||$('actions').open)return

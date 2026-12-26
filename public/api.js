@@ -104,7 +104,7 @@ export const api={
     await signOut(auth)
   },
   subscribe,trackPresence,
-  token:()=>auth.currentUser.getIdToken(),
+  token:(renew=false)=>auth.currentUser.getIdToken(renew),
   lookup:async login=>(await get(path('names/'+login))).val(),
   async persist(m,text){
     if(m.sender!==me.id)throw Error('Недостаточно прав')
